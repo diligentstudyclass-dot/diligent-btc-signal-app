@@ -314,6 +314,7 @@ public class MainActivity extends AppCompatActivity {
     private String httpGet(String urlStr) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
         conn.setRequestMethod("GET");
+        conn.setRequestProperty("User-Agent", "Mozilla/5.0");
         conn.setConnectTimeout(10000);
         conn.setReadTimeout(10000);
         BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
@@ -327,7 +328,27 @@ public class MainActivity extends AppCompatActivity {
 
     private List<Candle> fetchCandles(String pair) throws Exception {
         String sym = "XAUUSD".equals(pair) ? "PAXGUSDT" : "BTCUSDT";
-        String raw = httpGet("https://data-api.binance.vision/api/v3/klines?symbol=" + sym + "&interval=1m&limit=1000");
+        String[] endpoints = new String[] {
+            "https://api.binance.com/api/v3/klines?symbol=" + sym + "&interval=1m&limit=1000",
+            "https://api1.binance.com/api/v3/klines?symbol=" + sym + "&interval=1m&limit=1000",
+            "https://api2.binance.com/api/v3/klines?symbol=" + sym + "&interval=1m&limit=1000",
+            "https://data-api.binance.vision/api/v3/klines?symbol=" + sym + "&interval=1m&limit=1000"
+        };
+
+        String raw = null;
+        Exception lastEx = null;
+        for (String url : endpoints) {
+            try {
+                raw = httpGet(url);
+                if (raw != null && raw.startsWith("[")) break;
+            } catch (Exception e) {
+                lastEx = e;
+            }
+        }
+        if (raw == null || !raw.startsWith("[")) {
+            throw (lastEx != null) ? lastEx : new Exception("Unable to fetch market candles");
+        }
+
         JSONArray arr = new JSONArray(raw);
         List<Candle> candles = new ArrayList<>();
         for (int i = 0; i < arr.length(); i++) {
