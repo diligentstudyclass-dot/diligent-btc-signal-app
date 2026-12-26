@@ -286,7 +286,7 @@ public class MainActivity extends AppCompatActivity {
                 visibleSignals.add(new SignalCardItem("ALL", "[NO LIVE SIGNALS]", "No concurrent Active or Pending orders right now.", "Tap HISTORY to view past concluded trades.", "CANCELLED", 0, 0, "", "", "", "", true));
                 tvStatus.setText("Simultaneous Live Orders: 0");
             } else {
-                tvStatus.setText("Running Simultaneously (" + visibleSignals.size() + "): " + activeCount + " Active  •  " + pendingCount + " Pending");
+                tvStatus.setText("Running Simultaneously (" + visibleSignals.size() + "): " + activeCount + " Active  |  " + pendingCount + " Pending");
             }
         } else {
             double roundedNet = Math.round(netTotalPips * 10.0) / 10.0;
@@ -305,7 +305,7 @@ public class MainActivity extends AppCompatActivity {
                 visibleSignals.add(new SignalCardItem("ALL", "[EMPTY HISTORY]", "No concluded trades in this filter/date range.", "Tap Reset to view all dates.", "CANCELLED", 0, 0, "", "", "", "", true));
                 tvStatus.setText("History: 0 concluded trades");
             } else {
-                tvStatus.setText("History (" + visibleSignals.size() + "): " + tpCount + " TP  •  " + slCount + " SL  •  " + cancelledCount + " Cancelled");
+                tvStatus.setText("History (" + visibleSignals.size() + "): " + tpCount + " TP  |  " + slCount + " SL  |  " + cancelledCount + " Cancelled");
             }
         }
         adapter.notifyDataSetChanged();
@@ -320,7 +320,10 @@ public class MainActivity extends AppCompatActivity {
         BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
         StringBuilder sb = new StringBuilder();
         String line;
-        while ((line = reader.readLine()) != null) sb.append(line).append("\n");
+        while ((line = reader.readLine()) != null) {
+            sb.append(line).append("
+");
+        }
         reader.close();
         conn.disconnect();
         return sb.toString();
@@ -328,12 +331,11 @@ public class MainActivity extends AppCompatActivity {
 
     private List<Candle> fetchCandles(String pair) {
         String sym = "XAUUSD".equals(pair) ? "PAXGUSDT" : "BTCUSDT";
-        String bybitSym = "XAUUSD".equals(pair) ? "PAXGUSDT" : "BTCUSDT";
         List<Candle> candles = new ArrayList<>();
 
-        // 1. Try Bybit Public API first (Works fast on Nigerian mobile ISPs without DNS blocks)
+        // 1. Bybit Public API
         try {
-            String bybitUrl = "https://api.bybit.com/v5/market/kline?category=spot&symbol=" + bybitSym + "&interval=1&limit=1000";
+            String bybitUrl = "https://api.bybit.com/v5/market/kline?category=spot&symbol=" + sym + "&interval=1&limit=1000";
             String raw = httpGet(bybitUrl);
             if (raw != null && raw.contains(""list"")) {
                 JSONObject root = new JSONObject(raw);
@@ -346,7 +348,7 @@ public class MainActivity extends AppCompatActivity {
             }
         } catch (Exception ignored) {}
 
-        // 2. Try KuCoin Public API fallback
+        // 2. KuCoin Public API
         try {
             long nowSec = System.currentTimeMillis() / 1000L;
             long startSec = nowSec - (1000 * 60);
@@ -364,7 +366,7 @@ public class MainActivity extends AppCompatActivity {
             }
         } catch (Exception ignored) {}
 
-        // 3. Try Binance endpoints
+        // 3. Binance fallback
         String[] endpoints = new String[] {
             "https://api.binance.com/api/v3/klines?symbol=" + sym + "&interval=1m&limit=1000",
             "https://api1.binance.com/api/v3/klines?symbol=" + sym + "&interval=1m&limit=1000",
@@ -384,7 +386,6 @@ public class MainActivity extends AppCompatActivity {
             } catch (Exception ignored) {}
         }
 
-        // Return empty list gracefully instead of crashing if all candle feeds are unreachable
         return candles;
     }
 
@@ -427,7 +428,8 @@ public class MainActivity extends AppCompatActivity {
                 List<Candle> xauCandles = fetchCandles("XAUUSD");
 
                 String ntfyRaw = httpGet("https://ntfy.sh/" + NTFY_TOPIC + "/json?poll=1");
-                String[] lines = ntfyRaw.split("\n");
+                String[] lines = ntfyRaw.split("
+");
                 ArrayList<SignalCardItem> results = new ArrayList<>();
 
                 for (String line : lines) {
@@ -442,7 +444,8 @@ public class MainActivity extends AppCompatActivity {
                     double entry = 0, sl = 0, tp1 = 0, tp2 = 0, pips1 = 0, pips2 = 0;
                     long ts = obj.optLong("time") * 1000L;
 
-                    for (String part : msg.split("\n")) {
+                    for (String part : msg.split("
+")) {
                         if (part.startsWith("ID:")) id = part.substring(3).trim();
                         else if (part.startsWith("PAIR:")) pair = part.substring(5).trim();
                         else if (part.startsWith("TF:")) tf = part.substring(3).trim();
@@ -495,8 +498,9 @@ public class MainActivity extends AppCompatActivity {
                     }
 
                     String timeStr = new SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()).format(new Date(ts));
-                    String headerText = "#" + id + "  •  " + pair + " (" + tf + ")  •  " + type + "  (" + timeStr + ")";
-                    String pricesText = "Entry: " + entry + "  |  SL: " + sl + " (-" + slPips + "p)\n"
+                    String headerText = "#" + id + "  |  " + pair + " (" + tf + ")  |  " + type + "  (" + timeStr + ")";
+                    String pricesText = "Entry: " + entry + "  |  SL: " + sl + " (-" + slPips + "p)
+"
                             + "TP1: " + tp1 + " (+" + pips1 + "p)  |  TP2: " + tp2 + " (+" + pips2 + "p)";
 
                     results.add(new SignalCardItem(
