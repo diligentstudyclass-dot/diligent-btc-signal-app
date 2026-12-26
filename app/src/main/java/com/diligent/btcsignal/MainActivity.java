@@ -321,8 +321,7 @@ public class MainActivity extends AppCompatActivity {
         StringBuilder sb = new StringBuilder();
         String line;
         while ((line = reader.readLine()) != null) {
-            sb.append(line).append("
-");
+            sb.append(line).append("\n");
         }
         reader.close();
         conn.disconnect();
@@ -337,7 +336,7 @@ public class MainActivity extends AppCompatActivity {
         try {
             String bybitUrl = "https://api.bybit.com/v5/market/kline?category=spot&symbol=" + sym + "&interval=1&limit=1000";
             String raw = httpGet(bybitUrl);
-            if (raw != null && raw.contains(""list"")) {
+            if (raw != null && raw.contains("\"list\"")) {
                 JSONObject root = new JSONObject(raw);
                 JSONArray list = root.getJSONObject("result").getJSONArray("list");
                 for (int i = list.length() - 1; i >= 0; i--) {
@@ -355,7 +354,7 @@ public class MainActivity extends AppCompatActivity {
             String kucoinSym = "XAUUSD".equals(pair) ? "PAXG-USDT" : "BTC-USDT";
             String kucoinUrl = "https://api.kucoin.com/api/v1/market/candles?type=1min&symbol=" + kucoinSym + "&startAt=" + startSec + "&endAt=" + nowSec;
             String raw = httpGet(kucoinUrl);
-            if (raw != null && raw.contains(""data"")) {
+            if (raw != null && raw.contains("\"data\"")) {
                 JSONObject root = new JSONObject(raw);
                 JSONArray list = root.getJSONArray("data");
                 for (int i = list.length() - 1; i >= 0; i--) {
@@ -428,8 +427,7 @@ public class MainActivity extends AppCompatActivity {
                 List<Candle> xauCandles = fetchCandles("XAUUSD");
 
                 String ntfyRaw = httpGet("https://ntfy.sh/" + NTFY_TOPIC + "/json?poll=1");
-                String[] lines = ntfyRaw.split("
-");
+                String[] lines = ntfyRaw.split("\n");
                 ArrayList<SignalCardItem> results = new ArrayList<>();
 
                 for (String line : lines) {
@@ -444,8 +442,7 @@ public class MainActivity extends AppCompatActivity {
                     double entry = 0, sl = 0, tp1 = 0, tp2 = 0, pips1 = 0, pips2 = 0;
                     long ts = obj.optLong("time") * 1000L;
 
-                    for (String part : msg.split("
-")) {
+                    for (String part : msg.split("\n")) {
                         if (part.startsWith("ID:")) id = part.substring(3).trim();
                         else if (part.startsWith("PAIR:")) pair = part.substring(5).trim();
                         else if (part.startsWith("TF:")) tf = part.substring(3).trim();
@@ -499,8 +496,7 @@ public class MainActivity extends AppCompatActivity {
 
                     String timeStr = new SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()).format(new Date(ts));
                     String headerText = "#" + id + "  |  " + pair + " (" + tf + ")  |  " + type + "  (" + timeStr + ")";
-                    String pricesText = "Entry: " + entry + "  |  SL: " + sl + " (-" + slPips + "p)
-"
+                    String pricesText = "Entry: " + entry + "  |  SL: " + sl + " (-" + slPips + "p)\n"
                             + "TP1: " + tp1 + " (+" + pips1 + "p)  |  TP2: " + tp2 + " (+" + pips2 + "p)";
 
                     results.add(new SignalCardItem(
