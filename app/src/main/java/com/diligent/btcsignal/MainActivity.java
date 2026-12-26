@@ -326,35 +326,65 @@ public class MainActivity extends AppCompatActivity {
         return sb.toString();
     }
 
-    private List<Candle> fetchCandles(String pair) throws Exception {
+    private List<Candle> fetchCandles(String pair) {
         String sym = "XAUUSD".equals(pair) ? "PAXGUSDT" : "BTCUSDT";
+        String bybitSym = "XAUUSD".equals(pair) ? "PAXGUSDT" : "BTCUSDT";
+        List<Candle> candles = new ArrayList<>();
+
+        // 1. Try Bybit Public API first (Works fast on Nigerian mobile ISPs without DNS blocks)
+        try {
+            String bybitUrl = "https://api.bybit.com/v5/market/kline?category=spot&symbol=" + bybitSym + "&interval=1&limit=1000";
+            String raw = httpGet(bybitUrl);
+            if (raw != null && raw.contains(""list"")) {
+                JSONObject root = new JSONObject(raw);
+                JSONArray list = root.getJSONObject("result").getJSONArray("list");
+                for (int i = list.length() - 1; i >= 0; i--) {
+                    JSONArray k = list.getJSONArray(i);
+                    candles.add(new Candle(Long.parseLong(k.getString(0)), Double.parseDouble(k.getString(2)), Double.parseDouble(k.getString(3))));
+                }
+                if (!candles.isEmpty()) return candles;
+            }
+        } catch (Exception ignored) {}
+
+        // 2. Try KuCoin Public API fallback
+        try {
+            long nowSec = System.currentTimeMillis() / 1000L;
+            long startSec = nowSec - (1000 * 60);
+            String kucoinSym = "XAUUSD".equals(pair) ? "PAXG-USDT" : "BTC-USDT";
+            String kucoinUrl = "https://api.kucoin.com/api/v1/market/candles?type=1min&symbol=" + kucoinSym + "&startAt=" + startSec + "&endAt=" + nowSec;
+            String raw = httpGet(kucoinUrl);
+            if (raw != null && raw.contains(""data"")) {
+                JSONObject root = new JSONObject(raw);
+                JSONArray list = root.getJSONArray("data");
+                for (int i = list.length() - 1; i >= 0; i--) {
+                    JSONArray k = list.getJSONArray(i);
+                    candles.add(new Candle(Long.parseLong(k.getString(0)) * 1000L, Double.parseDouble(k.getString(3)), Double.parseDouble(k.getString(4))));
+                }
+                if (!candles.isEmpty()) return candles;
+            }
+        } catch (Exception ignored) {}
+
+        // 3. Try Binance endpoints
         String[] endpoints = new String[] {
             "https://api.binance.com/api/v3/klines?symbol=" + sym + "&interval=1m&limit=1000",
             "https://api1.binance.com/api/v3/klines?symbol=" + sym + "&interval=1m&limit=1000",
-            "https://api2.binance.com/api/v3/klines?symbol=" + sym + "&interval=1m&limit=1000",
             "https://data-api.binance.vision/api/v3/klines?symbol=" + sym + "&interval=1m&limit=1000"
         };
-
-        String raw = null;
-        Exception lastEx = null;
         for (String url : endpoints) {
             try {
-                raw = httpGet(url);
-                if (raw != null && raw.startsWith("[")) break;
-            } catch (Exception e) {
-                lastEx = e;
-            }
-        }
-        if (raw == null || !raw.startsWith("[")) {
-            throw (lastEx != null) ? lastEx : new Exception("Unable to fetch market candles");
+                String raw = httpGet(url);
+                if (raw != null && raw.startsWith("[")) {
+                    JSONArray arr = new JSONArray(raw);
+                    for (int i = 0; i < arr.length(); i++) {
+                        JSONArray k = arr.getJSONArray(i);
+                        candles.add(new Candle(k.getLong(0), k.getDouble(2), k.getDouble(3)));
+                    }
+                    if (!candles.isEmpty()) return candles;
+                }
+            } catch (Exception ignored) {}
         }
 
-        JSONArray arr = new JSONArray(raw);
-        List<Candle> candles = new ArrayList<>();
-        for (int i = 0; i < arr.length(); i++) {
-            JSONArray k = arr.getJSONArray(i);
-            candles.add(new Candle(k.getLong(0), k.getDouble(2), k.getDouble(3)));
-        }
+        // Return empty list gracefully instead of crashing if all candle feeds are unreachable
         return candles;
     }
 
