@@ -4,6 +4,7 @@ import android.app.DatePickerDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -28,13 +29,17 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public class MainActivity extends AppCompatActivity {
 
     private static final String NTFY_TOPIC = "diligent_studio";
     private static final long EXPIRY_WINDOW_MS = 30 * 60 * 1000L;
+    private static final String PREFS_NAME = "DiligentSignalsCache";
+    private static final String KEY_SAVED_MSGS = "saved_ntfy_messages";
 
     static class Candle {
         long openTime;
@@ -315,8 +320,8 @@ public class MainActivity extends AppCompatActivity {
         HttpURLConnection conn = (HttpURLConnection) new URL(urlStr).openConnection();
         conn.setRequestMethod("GET");
         conn.setRequestProperty("User-Agent", "Mozilla/5.0");
-        conn.setConnectTimeout(10000);
-        conn.setReadTimeout(10000);
+        conn.setConnectTimeout(12000);
+        conn.setReadTimeout(12000);
         BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
         StringBuilder sb = new StringBuilder();
         String line;
@@ -328,11 +333,49 @@ public class MainActivity extends AppCompatActivity {
         return sb.toString();
     }
 
+    private String fetchNtfyWithRetryAndCache() {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String cached = prefs.getString(KEY_SAVED_MSGS, "");
+
+        String fresh = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            try {
+                fresh = httpGet("https://ntfy.sh/" + NTFY_TOPIC + "/json?poll=1");
+                if (fresh != null && !fresh.trim().isEmpty()) break;
+            } catch (Exception ignored) {
+                try { Thread.sleep(800); } catch (InterruptedException ignored2) {}
+            }
+        }
+
+        // Merge cached + fresh messages by signal ID so History persists forever on your phone!
+        LinkedHashMap<String, String> mergedMap = new LinkedHashMap<>();
+        String combined = (cached + "\n" + (fresh != null ? fresh : "")).trim();
+        for (String line : combined.split("\n")) {
+            if (line.trim().isEmpty()) continue;
+            try {
+                JSONObject obj = new JSONObject(line);
+                if ("message".equals(obj.optString("event"))) {
+                    String msgId = obj.optString("id", line);
+                    mergedMap.put(msgId, line);
+                }
+            } catch (Exception ignored) {}
+        }
+
+        StringBuilder savedBuilder = new StringBuilder();
+        for (Map.Entry<String, String> entry : mergedMap.entrySet()) {
+            savedBuilder.append(entry.getValue()).append("\n");
+        }
+        String finalJsonLines = savedBuilder.toString();
+        if (!finalJsonLines.isEmpty()) {
+            prefs.edit().putString(KEY_SAVED_MSGS, finalJsonLines).apply();
+        }
+        return finalJsonLines;
+    }
+
     private List<Candle> fetchCandles(String pair) {
         String sym = "XAUUSD".equals(pair) ? "PAXGUSDT" : "BTCUSDT";
         List<Candle> candles = new ArrayList<>();
 
-        // 1. Bybit Public API
         try {
             String bybitUrl = "https://api.bybit.com/v5/market/kline?category=spot&symbol=" + sym + "&interval=1&limit=1000";
             String raw = httpGet(bybitUrl);
@@ -347,7 +390,6 @@ public class MainActivity extends AppCompatActivity {
             }
         } catch (Exception ignored) {}
 
-        // 2. KuCoin Public API
         try {
             long nowSec = System.currentTimeMillis() / 1000L;
             long startSec = nowSec - (1000 * 60);
@@ -365,7 +407,6 @@ public class MainActivity extends AppCompatActivity {
             }
         } catch (Exception ignored) {}
 
-        // 3. Binance fallback
         String[] endpoints = new String[] {
             "https://api.binance.com/api/v3/klines?symbol=" + sym + "&interval=1m&limit=1000",
             "https://api1.binance.com/api/v3/klines?symbol=" + sym + "&interval=1m&limit=1000",
@@ -426,7 +467,7 @@ public class MainActivity extends AppCompatActivity {
                 List<Candle> btcCandles = fetchCandles("BTCUSD");
                 List<Candle> xauCandles = fetchCandles("XAUUSD");
 
-                String ntfyRaw = httpGet("https://ntfy.sh/" + NTFY_TOPIC + "/json?poll=1");
+                String ntfyRaw = fetchNtfyWithRetryAndCache();
                 String[] lines = ntfyRaw.split("\n");
                 ArrayList<SignalCardItem> results = new ArrayList<>();
 
