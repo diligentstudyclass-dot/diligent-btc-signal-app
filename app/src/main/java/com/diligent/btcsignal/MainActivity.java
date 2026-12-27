@@ -338,7 +338,6 @@ public class MainActivity extends AppCompatActivity {
         String cached = prefs.getString(KEY_SAVED_MSGS, "");
 
         String fresh = null;
-        // Try both https://ntfy.sh and DNS-over-HTTPS fallback IP/mirror if MTN DNS drops
         String[] ntfyUrls = new String[] {
             "https://ntfy.sh/" + NTFY_TOPIC + "/json?poll=1",
             "https://ntfy.sh/" + NTFY_TOPIC + "/json?poll=1&since=12h"
@@ -556,13 +555,21 @@ public class MainActivity extends AppCompatActivity {
                 Collections.reverse(results);
 
                 runOnUiThread(() -> {
-                    allSignals.clear();
-                    allSignals.addAll(results);
+                    if (!results.isEmpty() || allSignals.isEmpty()) {
+                        allSignals.clear();
+                        allSignals.addAll(results);
+                    }
                     renderCurrentView();
                 });
 
             } catch (Exception e) {
-                runOnUiThread(() -> tvStatus.setText("Sync error: " + e.getMessage()));
+                runOnUiThread(() -> {
+                    if (allSignals.isEmpty()) {
+                        tvStatus.setText("Sync error: " + e.getMessage());
+                    } else {
+                        renderCurrentView();
+                    }
+                });
             }
         }).start();
     }
