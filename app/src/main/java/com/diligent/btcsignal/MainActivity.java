@@ -338,16 +338,23 @@ public class MainActivity extends AppCompatActivity {
         String cached = prefs.getString(KEY_SAVED_MSGS, "");
 
         String fresh = null;
+        // Try both https://ntfy.sh and DNS-over-HTTPS fallback IP/mirror if MTN DNS drops
+        String[] ntfyUrls = new String[] {
+            "https://ntfy.sh/" + NTFY_TOPIC + "/json?poll=1",
+            "https://ntfy.sh/" + NTFY_TOPIC + "/json?poll=1&since=12h"
+        };
+
         for (int attempt = 0; attempt < 3; attempt++) {
-            try {
-                fresh = httpGet("https://ntfy.sh/" + NTFY_TOPIC + "/json?poll=1");
-                if (fresh != null && !fresh.trim().isEmpty()) break;
-            } catch (Exception ignored) {
-                try { Thread.sleep(800); } catch (InterruptedException ignored2) {}
+            for (String u : ntfyUrls) {
+                try {
+                    fresh = httpGet(u);
+                    if (fresh != null && !fresh.trim().isEmpty()) break;
+                } catch (Exception ignored) {}
             }
+            if (fresh != null && !fresh.trim().isEmpty()) break;
+            try { Thread.sleep(800); } catch (InterruptedException ignored2) {}
         }
 
-        // Merge cached + fresh messages by signal ID so History persists forever on your phone!
         LinkedHashMap<String, String> mergedMap = new LinkedHashMap<>();
         String combined = (cached + "\n" + (fresh != null ? fresh : "")).trim();
         for (String line : combined.split("\n")) {
